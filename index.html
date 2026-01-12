@@ -1,0 +1,1112 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>SolfaGasy APP - Intégrale</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- React & ReactDOM -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    
+    <!-- Babel -->
+    <script src="https://unpkg.com/babel-standalone@6/babel.min.js"></script>
+    
+    <!-- jsPDF -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+    <style>
+        .paper-texture {
+            background-image: linear-gradient(to right, rgba(0,0,0,0.05) 1px, transparent 1px),
+                            linear-gradient(to bottom, rgba(0,0,0,0.05) 1px, transparent 1px);
+            background-size: 20px 20px;
+        }
+        .hide-scrollbar::-webkit-scrollbar { height: 8px; width: 8px; }
+        .hide-scrollbar::-webkit-scrollbar-track { background: transparent; }
+        .hide-scrollbar::-webkit-scrollbar-thumb { background-color: rgba(0,0,0,0.1); border-radius: 4px; }
+        
+        /* Piano Styles */
+        .piano-container {
+            -webkit-overflow-scrolling: touch;
+            scrollbar-width: none; /* Firefox */
+            touch-action: pan-x; /* Permet le scroll horizontal seulement */
+        }
+        .piano-container::-webkit-scrollbar {
+            display: none; /* Chrome/Safari */
+        }
+        
+        .white-key {
+            background: linear-gradient(to bottom, #fff 0%, #f0f0f0 100%);
+            box-shadow: 0 2px 3px rgba(0,0,0,0.1);
+            touch-action: none;
+        }
+        .white-key:active, .white-key.active {
+            background: #e0e0e0;
+            transform: translateY(2px);
+        }
+        
+        .black-key {
+            background: linear-gradient(to bottom, #444 0%, #222 100%);
+            box-shadow: 1px 2px 4px rgba(0,0,0,0.5);
+            touch-action: none;
+        }
+        .black-key:active, .black-key.active {
+            background: #000;
+            transform: translateY(2px);
+        }
+
+        /* Animation Précompte */
+        @keyframes ping-slow {
+            0% { transform: scale(1); opacity: 1; }
+            50% { transform: scale(1.5); opacity: 0.5; }
+            100% { transform: scale(1); opacity: 0; }
+        }
+        .animate-count {
+            animation: ping-slow 0.5s cubic-bezier(0, 0, 0.2, 1) infinite;
+        }
+    </style>
+</head>
+<body class="bg-stone-100 h-screen overflow-hidden">
+
+    <div id="root"></div>
+
+    <script type="text/babel">
+        // --- ICONES ---
+        const Icon = ({ children, className, ...props }) => (
+            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} {...props}>{children}</svg>
+        );
+        const Play = (props) => <Icon {...props}><polygon points="5 3 19 12 5 21 5 3"></polygon></Icon>;
+        const Pause = (props) => <Icon {...props}><rect x="6" y="4" width="4" height="16"></rect><rect x="14" y="4" width="4" height="16"></rect></Icon>;
+        const SkipBack = (props) => <Icon {...props}><polygon points="19 20 9 12 19 4 19 20"></polygon><line x1="5" y1="19" x2="5" y2="5"></line></Icon>;
+        const Timer = (props) => <Icon {...props}><line x1="10" y1="2" x2="14" y2="2"></line><line x1="12" y1="14" x2="15.3" y2="8.5"></line><path d="M12 22a9.7 9.7 0 0 0 9.7-9.7c0-5.4-4.3-9.7-9.7-9.7S2.3 6.9 2.3 12.3 6.6 22 12 22z"></path></Icon>;
+        const Download = (props) => <Icon {...props}><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></Icon>;
+        const Upload = (props) => <Icon {...props}><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></Icon>;
+        const Trash2 = (props) => <Icon {...props}><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path><line x1="10" y1="11" x2="10" y2="17"></line><line x1="14" y1="11" x2="14" y2="17"></line></Icon>;
+        const Plus = (props) => <Icon {...props}><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></Icon>;
+        const Info = (props) => <Icon {...props}><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></Icon>;
+        const Music = (props) => <Icon {...props}><path d="M9 18V5l12-2v13"></path><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="16" r="3"></circle></Icon>;
+        const Volume2 = (props) => <Icon {...props}><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"></path></Icon>;
+        const VolumeX = (props) => <Icon {...props}><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><line x1="23" y1="9" x2="17" y2="15"></line><line x1="17" y1="9" x2="23" y2="15"></line></Icon>;
+        const Headphones = (props) => <Icon {...props}><path d="M3 18v-6a9 9 0 0 1 18 0v6"></path><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"></path></Icon>;
+        const Settings2 = (props) => <Icon {...props}><line x1="4" y1="21" x2="4" y2="14"></line><line x1="4" y1="10" x2="4" y2="3"></line><line x1="12" y1="21" x2="12" y2="12"></line><line x1="12" y1="8" x2="12" y2="3"></line><line x1="20" y1="21" x2="20" y2="16"></line><line x1="20" y1="12" x2="20" y2="3"></line><line x1="1" y1="14" x2="7" y2="14"></line><line x1="9" y1="8" x2="15" y2="8"></line><line x1="17" y1="16" x2="23" y2="16"></line></Icon>;
+        const Type = (props) => <Icon {...props}><polyline points="4 7 4 4 20 4 20 7"></polyline><line x1="9" y1="20" x2="15" y2="20"></line><line x1="12" y1="4" x2="12" y2="20"></line></Icon>;
+        const FileAudio = (props) => <Icon {...props}><path d="M17.5 22h.5c.5 0 1-.5 1-1v-6c0-.5-.5-1-1-1h-.5L14 10.5v12.5l3.5-1z"></path><path d="M6 14h.5L10 23v-7h.5A1 1 0 0 0 11 15v-1a1 1 0 0 0-1-1H9.5L6 9.5V14z"></path><path d="M14 22.5V10.5a.5.5 0 0 1 .8-.4l3.2 2.7V22l-3.2-2.7a.5.5 0 0 1-.8.4z"></path><path d="M10 23v-7a.5.5 0 0 0-.8-.4L6 18.5V23l3.2 2.7a.5.5 0 0 0 .8-.4z"></path><path d="M4 19V5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v14"></path></Icon>;
+        const FileText = (props) => <Icon {...props}><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><line x1="10" y1="9" x2="8" y2="9"></line></Icon>;
+        const Lock = (props) => <Icon {...props}><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></Icon>;
+        const Mic = (props) => <Icon {...props}><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path><path d="M19 10v2a7 7 0 0 1-14 0v-2"></path><line x1="12" y1="19" x2="12" y2="23"></line><line x1="8" y1="23" x2="16" y2="23"></line></Icon>;
+        const StopCircle = (props) => <Icon {...props}><circle cx="12" cy="12" r="10"></circle><rect x="9" y="9" width="6" height="6"></rect></Icon>;
+        const Edit = (props) => <Icon {...props}><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></Icon>;
+        const ListOrdered = (props) => <Icon {...props}><line x1="10" y1="6" x2="21" y2="6"></line><line x1="10" y1="12" x2="21" y2="12"></line><line x1="10" y1="18" x2="21" y2="18"></line><path d="M4 6h1v4"></path><path d="M4 10h2"></path><path d="M6 18H4c0-1 2-2 2-3s-1-1.5-2-1"></path></Icon>;
+        const Volume = (props) => <Icon {...props}><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon></Icon>;
+
+        // --- AUDIO HELPER WAV ---
+        function bufferToWave(abuffer, len) {
+            let numOfChan = abuffer.numberOfChannels,
+                length = len * numOfChan * 2 + 44,
+                buffer = new ArrayBuffer(length),
+                view = new DataView(buffer),
+                channels = [], i, sample,
+                offset = 0,
+                pos = 0;
+
+            setUint32(0x46464952);                         
+            setUint32(length - 8);                         
+            setUint32(0x45564157);                         
+
+            setUint32(0x20746d66);                         
+            setUint32(16);                                 
+            setUint16(1);                                  
+            setUint16(numOfChan);
+            setUint32(abuffer.sampleRate);
+            setUint32(abuffer.sampleRate * 2 * numOfChan); 
+            setUint16(numOfChan * 2);                      
+            setUint16(16);                                 
+
+            setUint32(0x61746164);                         
+            setUint32(length - pos - 4);                   
+
+            for(i = 0; i < abuffer.numberOfChannels; i++)
+                channels.push(abuffer.getChannelData(i));
+
+            while(pos < len) {
+                for(i = 0; i < numOfChan; i++) {             
+                    sample = Math.max(-1, Math.min(1, channels[i][pos])); 
+                    sample = (0.5 + sample < 0 ? sample * 32768 : sample * 32767)|0; 
+                    view.setInt16(44 + offset, sample, true);          
+                    offset += 2;
+                }
+                pos++;
+            }
+
+            return new Blob([buffer], {type: "audio/wav"});
+
+            function setUint16(data) { view.setUint16(pos, data, true); pos += 2; }
+            function setUint32(data) { view.setUint32(pos, data, true); pos += 4; }
+        }
+
+        // --- AUDIO ENGINE (INTEGRÉ) ---
+        const AudioEngine = {
+            ctx: null,
+            masterGain: null,
+            init: () => {
+                if (!AudioEngine.ctx) {
+                    const AudioContext = window.AudioContext || window.webkitAudioContext;
+                    AudioEngine.ctx = new AudioContext();
+                    AudioEngine.masterGain = AudioEngine.ctx.createGain();
+                    AudioEngine.masterGain.gain.value = 0.3;
+                    AudioEngine.masterGain.connect(AudioEngine.ctx.destination);
+                }
+                if (AudioEngine.ctx.state === 'suspended') AudioEngine.ctx.resume();
+            },
+            scheduleNote: (ctx, dest, freq, duration, time) => {
+                if (!freq) return;
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.type = 'triangle'; 
+                osc.frequency.value = freq;
+                gain.gain.setValueAtTime(0, time);
+                gain.gain.linearRampToValueAtTime(0.6, time + 0.02);
+                gain.gain.exponentialRampToValueAtTime(0.01, time + duration);
+                osc.connect(gain);
+                gain.connect(dest);
+                osc.start(time);
+                osc.stop(time + duration + 0.1);
+            },
+            playNote: (freq, duration, time) => {
+                if (!AudioEngine.ctx) return;
+                AudioEngine.scheduleNote(AudioEngine.ctx, AudioEngine.masterGain, freq, duration, time);
+            },
+            playClick: (time, isAccent) => {
+                if (!AudioEngine.ctx) return;
+                const osc = AudioEngine.ctx.createOscillator();
+                const gain = AudioEngine.ctx.createGain();
+                osc.type = 'square';
+                osc.frequency.value = isAccent ? 1200 : 800;
+                gain.gain.setValueAtTime(0, time);
+                gain.gain.linearRampToValueAtTime(0.15, time + 0.005);
+                gain.gain.exponentialRampToValueAtTime(0.001, time + 0.05);
+                osc.connect(gain);
+                gain.connect(AudioEngine.masterGain);
+                osc.start(time);
+                osc.stop(time + 0.1);
+            },
+            baseFrequencies: {'d': 0, 'di': 1, 'ra': 1, 'r': 2, 'ri': 3, 'ma': 3, 'm': 4, 'f': 5, 'fi': 6, 's': 7, 'si': 8, 'la': 8, 'l': 9, 'li': 10, 'ta': 10, 't': 11},
+            getFrequency: (noteStr, baseFreq = 261.63) => {
+                if (!noteStr || noteStr.trim() === '' || noteStr === '-') return null;
+                let cleanNote = noteStr.toLowerCase().replace(/[^a-z',]/g, '');
+                let octaveOffset = 0;
+                while (cleanNote.includes("'")) { octaveOffset += 1; cleanNote = cleanNote.replace("'", ""); }
+                while (cleanNote.includes(",")) { octaveOffset -= 1; cleanNote = cleanNote.replace(",", ""); }
+                const semitones = AudioEngine.baseFrequencies[cleanNote];
+                if (semitones === undefined) return null;
+                const totalSemitones = semitones + (octaveOffset * 12);
+                return baseFreq * Math.pow(2, totalSemitones / 12);
+            },
+            
+            renderToWav: async (score, tempo, keySignature) => {
+                const rootFreq = 261.63; 
+                const allBeats = score.flatMap(m => m.beats);
+                const beatDuration = 60 / tempo;
+                const totalDuration = allBeats.length * beatDuration + 1.0; 
+                
+                const offlineCtx = new OfflineAudioContext(2, 44100 * totalDuration, 44100);
+                const offlineGain = offlineCtx.createGain();
+                offlineGain.gain.value = 0.3;
+                offlineGain.connect(offlineCtx.destination);
+                
+                allBeats.forEach((beat, bIndex) => {
+                    const time = bIndex * beatDuration;
+                    
+                    ['s', 'a', 't', 'b'].forEach(voice => {
+                        const noteText = beat[voice];
+                        if (!noteText) return;
+                        
+                        if (noteText.includes('.')) {
+                            const subNotes = noteText.split('.');
+                            const subDuration = beatDuration / subNotes.length;
+                            subNotes.forEach((sn, i) => {
+                                const freq = AudioEngine.getFrequency(sn, rootFreq);
+                                if (freq) AudioEngine.scheduleNote(offlineCtx, offlineGain, freq, subDuration * 0.9, time + (i*subDuration));
+                            });
+                        } else {
+                            const freq = AudioEngine.getFrequency(noteText, rootFreq);
+                            if (freq) AudioEngine.scheduleNote(offlineCtx, offlineGain, freq, beatDuration * 0.9, time);
+                        }
+                    });
+                });
+                
+                const renderedBuffer = await offlineCtx.startRendering();
+                return bufferToWave(renderedBuffer, renderedBuffer.length);
+            }
+        };
+
+        // --- COMPOSANT PIANO VIRTUEL ---
+        const SOLFA_SCALE = ['d', 'di', 'r', 'ri', 'm', 'f', 'fi', 's', 'si', 'l', 'li', 't'];
+        const KEY_OFFSET = { 'C': 0, 'C#': 1, 'D': 2, 'D#': 3, 'E': 4, 'F': 5, 'F#': 6, 'G': 7, 'G#': 8, 'A': 9, 'A#': 10, 'B': 11 };
+
+        const VirtualPiano = ({ tonality, onPlayNote, onStopNote, activeNotes }) => {
+            const startMidi = 48; 
+            const endMidi = 84;   
+            const whiteKeyWidth = 42; 
+            const blackKeyWidth = 26; 
+            
+            const allKeys = [];
+            for (let m = startMidi; m <= endMidi; m++) {
+                const isBlack = [1, 3, 6, 8, 10].includes(m % 12);
+                allKeys.push({ midi: m, type: isBlack ? 'black' : 'white' });
+            }
+            
+            const whiteKeys = allKeys.filter(k => k.type === 'white');
+            const blackKeys = allKeys.filter(k => k.type === 'black');
+
+            const getSolfaFromKey = (midiNote) => {
+                const rootOffset = KEY_OFFSET[tonality] || 0;
+                const rootMidiC4 = 60 + rootOffset; 
+                const diff = midiNote - rootMidiC4;
+                const octaveShift = Math.floor(diff / 12);
+                let chromaticIndex = (diff % 12);
+                if (chromaticIndex < 0) chromaticIndex += 12;
+                let solfaName = SOLFA_SCALE[chromaticIndex];
+                if (octaveShift > 0) solfaName += "'".repeat(octaveShift);
+                else if (octaveShift < 0) solfaName += ",".repeat(Math.abs(octaveShift));
+                return solfaName;
+            };
+
+            return (
+                <div className="fixed bottom-0 left-0 right-0 z-40 bg-stone-900 shadow-[0_-5px_15px_rgba(0,0,0,0.3)]">
+                    <div className="h-1 bg-stone-800 w-full flex justify-center items-center">
+                        <div className="w-10 h-1 bg-stone-600 rounded-full my-1"></div>
+                    </div>
+                    
+                    <div className="piano-container overflow-x-auto relative h-[140px] pb-4">
+                        <div className="relative h-full mx-auto" style={{ width: `${whiteKeys.length * whiteKeyWidth}px` }}>
+                            {whiteKeys.map((k, i) => (
+                                <div key={k.midi}
+                                     className={`absolute top-0 white-key rounded-b-md flex items-end justify-center pb-3 select-none transition-colors
+                                        ${activeNotes.includes(k.midi) ? '!bg-stone-300 transform scale-y-95' : 'bg-white'}`}
+                                     style={{ left: i * whiteKeyWidth, width: whiteKeyWidth - 1, height: 130 }}
+                                     onMouseDown={() => onPlayNote(k.midi, getSolfaFromKey(k.midi))}
+                                     onMouseUp={() => onStopNote(k.midi)}
+                                     onMouseLeave={() => onStopNote(k.midi)}
+                                     onTouchStart={(e) => { e.preventDefault(); onPlayNote(k.midi, getSolfaFromKey(k.midi)); }}
+                                     onTouchEnd={(e) => { e.preventDefault(); onStopNote(k.midi); }}
+                                >
+                                    <span className="text-[10px] font-bold text-indigo-900/80 pointer-events-none mb-4">{getSolfaFromKey(k.midi)}</span>
+                                    <span className="absolute bottom-1 text-[8px] text-stone-300">C{Math.floor(k.midi/12)-1}</span>
+                                </div>
+                            ))}
+                            
+                            {blackKeys.map((k) => {
+                                const whiteIndexBefore = whiteKeys.findIndex(wk => wk.midi > k.midi) - 1;
+                                const leftPos = ((whiteIndexBefore + 1) * whiteKeyWidth) - (blackKeyWidth / 2);
+                                
+                                return (
+                                    <div key={k.midi}
+                                         className={`absolute top-0 black-key rounded-b-md z-10 flex items-end justify-center pb-2 select-none transition-transform
+                                            ${activeNotes.includes(k.midi) ? '!bg-stone-700 transform scale-y-95' : 'bg-stone-900'}`}
+                                         style={{ left: leftPos, width: blackKeyWidth, height: 85 }}
+                                         onMouseDown={(e) => { e.stopPropagation(); onPlayNote(k.midi, getSolfaFromKey(k.midi)); }}
+                                         onMouseUp={(e) => { e.stopPropagation(); onStopNote(k.midi); }}
+                                         onMouseLeave={(e) => { e.stopPropagation(); onStopNote(k.midi); }}
+                                         onTouchStart={(e) => { e.stopPropagation(); e.preventDefault(); onPlayNote(k.midi, getSolfaFromKey(k.midi)); }}
+                                         onTouchEnd={(e) => { e.stopPropagation(); e.preventDefault(); onStopNote(k.midi); }}
+                                    >
+                                        <span className="text-[9px] font-bold text-yellow-500/90 pointer-events-none">{getSolfaFromKey(k.midi)}</span>
+                                    </div>
+                                )
+                            })}
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        // --- LOGIN SCREEN ---
+        const LoginScreen = ({ deviceId, onLogin }) => {
+            const [code, setCode] = React.useState("");
+            return (
+                <div className="fixed inset-0 bg-[#f0fdf4] z-50 overflow-y-auto">
+                    <div className="min-h-full flex flex-col items-center justify-center p-4">
+                        <div className="bg-white w-full max-w-[350px] p-8 rounded-2xl shadow-xl border border-emerald-100 text-center my-4">
+                            <div className="w-20 h-20 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto mb-6"><Lock size={40} /></div>
+                            <h2 className="text-xl font-bold mb-1 text-emerald-600">SOLFAGASY APP</h2>
+                            <p className="text-sm text-gray-500 mb-6">Activation Requise</p>
+                            <div className="bg-gray-50 p-4 rounded-lg border border-gray-200 mb-6">
+                                <p className="text-xs font-bold text-gray-500 uppercase tracking-widest mb-1">ID APPAREIL</p>
+                                <div className="text-xl font-bold text-emerald-600 font-mono tracking-wider break-all">{deviceId}</div>
+                            </div>
+                            <div className="bg-amber-50 text-amber-800 border border-amber-200 p-4 rounded-lg text-xs text-left mb-6">
+                                <strong>Important :</strong> Alefaso SMS any @ <span className="font-bold">034 97 429 61</span> ny code ID ahazoanao ny CLE D'Activation, sarany : <span className="font-bold">20.000 Ar</span>
+                            </div>
+                            <input type="text" value={code} onChange={(e) => setCode(e.target.value)} placeholder="CODE" className="w-full text-center text-xl font-bold tracking-widest uppercase p-4 border-2 border-emerald-100 rounded-xl mb-4 outline-none focus:border-emerald-500 bg-gray-50"/>
+                            <button onClick={() => onLogin(code)} className="w-full py-4 bg-emerald-500 text-white font-bold rounded-xl text-lg hover:bg-emerald-600 transition shadow-lg shadow-emerald-200">HAMOHA (Activer)</button>
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        // --- APPLICATION PRINCIPALE ---
+        const { useState, useEffect, useRef } = React;
+        const { jsPDF } = window.jspdf;
+
+        function SolfaApp({ onLogout }) {
+            const [score, setScore] = useState([]);
+            const [title, setTitle] = useState("Hira Vaovao");
+            const [composer, setComposer] = useState("");
+            const [tempo, setTempo] = useState(60); 
+            const [isPlaying, setIsPlaying] = useState(false);
+            const [isRecording, setIsRecording] = useState(false);
+            const [currentBeatIndex, setCurrentBeatIndex] = useState(-1);
+            const [startBeat, setStartBeat] = useState(0); 
+            const [keySignature, setKeySignature] = useState("C");
+            const [timeSignature, setTimeSignature] = useState([4, 4]);
+            const [showHelp, setShowHelp] = useState(false);
+            const [isMetronomeOn, setIsMetronomeOn] = useState(false);
+            const [showMixer, setShowMixer] = useState(false);
+            const [showPiano, setShowPiano] = useState(true);
+            const [activePianoNotes, setActivePianoNotes] = useState([]);
+            const [selectedVoiceForRecord, setSelectedVoiceForRecord] = useState('s');
+            const [isExportingWav, setIsExportingWav] = useState(false);
+            
+            // Précompte et Metronome Standalone
+            const [isCountInEnabled, setIsCountInEnabled] = useState(false);
+            const [countInValue, setCountInValue] = useState(null);
+            
+            const [isMetronomePlaying, setIsMetronomePlaying] = useState(false);
+            const [visualBeat, setVisualBeat] = useState(0); // 0: none, 1: weak, 2: strong
+
+            const [voiceConfig, setVoiceConfig] = useState({ s: { mute: false, solo: false }, a: { mute: false, solo: false }, t: { mute: false, solo: false }, b: { mute: false, solo: false } });
+            
+            const fileInputRef = useRef(null);
+            const scrollContainerRef = useRef(null); 
+            const metronomeIntervalRef = useRef(null);
+
+            const voiceConfigRef = useRef(voiceConfig);
+            const scoreRef = useRef(score); 
+            const playbackRef = useRef(null);
+            const recordingStateRef = useRef({ isRecording: false, currentNote: null });
+
+            useEffect(() => { voiceConfigRef.current = voiceConfig; }, [voiceConfig]);
+            useEffect(() => { scoreRef.current = score; }, [score]);
+            
+            useEffect(() => {
+                recordingStateRef.current.isRecording = isRecording;
+                if(!isRecording) recordingStateRef.current.currentNote = null;
+            }, [isRecording]);
+
+            useEffect(() => {
+                const initialScore = [
+                    { id: 1, annotation: "", beats: [{ s: "", a: "", t: "", b: "", lyrics: ["","","",""] }, { s: "", a: "", t: "", b: "", lyrics: ["","","",""] }, { s: "", a: "", t: "", b: "", lyrics: ["","","",""] }, { s: "", a: "", t: "", b: "", lyrics: ["","","",""] }] },
+                    { id: 2, annotation: "", beats: [{ s: "", a: "", t: "", b: "", lyrics: ["","","",""] }, { s: "", a: "", t: "", b: "", lyrics: ["","","",""] }, { s: "", a: "", t: "", b: "", lyrics: ["","","",""] }, { s: "", a: "", t: "", b: "", lyrics: ["","","",""] }] }
+                ];
+                setScore(initialScore);
+            }, []);
+
+            // --- HANDLERS ---
+            const handleFocus = (globalBeatIndex, voice) => {
+                setStartBeat(globalBeatIndex);
+                if (voice) setSelectedVoiceForRecord(voice);
+            };
+
+            // --- GESTION PIANO ---
+            const handlePianoPlay = (midi, solfa) => {
+                AudioEngine.init();
+                const freq = AudioEngine.getFrequency(solfa, 261.63); 
+                if (freq) AudioEngine.playNote(freq, 0.5, AudioEngine.ctx.currentTime);
+                setActivePianoNotes(prev => [...prev, midi]);
+                if (isRecording) {
+                    recordingStateRef.current.currentNote = solfa;
+                    if (currentBeatIndex >= 0) insertNoteAtBeat(currentBeatIndex, solfa);
+                }
+            };
+
+            const handlePianoStop = (midi) => {
+                setActivePianoNotes(prev => prev.filter(n => n !== midi));
+                if (isRecording) recordingStateRef.current.currentNote = null;
+            };
+
+            const insertNoteAtBeat = (globalBeatIndex, noteChar) => {
+                const newScore = JSON.parse(JSON.stringify(scoreRef.current));
+                let beatCounter = 0;
+                let found = false;
+                
+                for(let m=0; m<newScore.length; m++) {
+                    if(found) break;
+                    for(let b=0; b<newScore[m].beats.length; b++) {
+                        if(beatCounter === globalBeatIndex) {
+                            const currentVal = newScore[m].beats[b][selectedVoiceForRecord];
+                            if (currentVal === "" || currentVal === "-") {
+                                newScore[m].beats[b][selectedVoiceForRecord] = noteChar;
+                            } else {
+                                newScore[m].beats[b][selectedVoiceForRecord] = currentVal + "." + noteChar;
+                            }
+                            found = true;
+                            break;
+                        }
+                        beatCounter++;
+                    }
+                }
+                if(found) setScore(newScore);
+            };
+
+            const handleAutoPunctuation = (globalBeatIndex) => {
+                if (recordingStateRef.current.currentNote) {
+                     const newScore = JSON.parse(JSON.stringify(scoreRef.current));
+                     let beatCounter = 0;
+                     let found = false;
+                     for(let m=0; m<newScore.length; m++) {
+                        if(found) break;
+                        for(let b=0; b<newScore[m].beats.length; b++) {
+                            if(beatCounter === globalBeatIndex) {
+                                const currentVal = newScore[m].beats[b][selectedVoiceForRecord];
+                                if (currentVal === "") {
+                                    newScore[m].beats[b][selectedVoiceForRecord] = "-"; 
+                                    found = true;
+                                }
+                                break;
+                            }
+                            beatCounter++;
+                        }
+                     }
+                     if(found) setScore(newScore);
+                }
+            };
+
+            // --- METRONOME INDEPENDANT ---
+            const toggleMetronomeOnly = () => {
+                if (isMetronomePlaying) {
+                    setIsMetronomePlaying(false);
+                    setVisualBeat(0);
+                    if (metronomeIntervalRef.current) clearTimeout(metronomeIntervalRef.current);
+                } else {
+                    stopPlayback(); // Stop score if playing
+                    AudioEngine.init();
+                    setIsMetronomePlaying(true);
+                    
+                    const beatDuration = 60 / tempo;
+                    const startTime = AudioEngine.ctx.currentTime + 0.1;
+                    let count = 0;
+
+                    const loop = () => {
+                        if (!metronomeIntervalRef.current && count > 0) return; // safety check
+
+                        const time = startTime + (count * beatDuration);
+                        const isAccent = (count % timeSignature[0] === 0);
+                        
+                        // Audio
+                        AudioEngine.playClick(time, isAccent);
+                        
+                        // Visual (sync approx)
+                        const delay = (time - AudioEngine.ctx.currentTime) * 1000;
+                        setTimeout(() => {
+                            setVisualBeat(isAccent ? 2 : 1);
+                            setTimeout(() => setVisualBeat(0), 100);
+                        }, delay);
+
+                        count++;
+                        metronomeIntervalRef.current = setTimeout(loop, beatDuration * 1000);
+                    };
+                    
+                    // Hack pour reset ref on start
+                    metronomeIntervalRef.current = setTimeout(loop, 0); 
+                }
+            };
+
+            // --- LECTURE ---
+            const stopPlayback = () => {
+                setIsPlaying(false);
+                setIsRecording(false);
+                setIsMetronomePlaying(false);
+                setCountInValue(null); 
+                setCurrentBeatIndex(-1);
+                setActivePianoNotes([]);
+                setVisualBeat(0);
+                if (playbackRef.current) clearTimeout(playbackRef.current);
+                if (metronomeIntervalRef.current) clearTimeout(metronomeIntervalRef.current);
+            };
+
+            const playScore = (recordingMode = false) => {
+                if (isPlaying) { stopPlayback(); return; }
+                
+                // Stop standalone metronome if on
+                if (isMetronomePlaying) toggleMetronomeOnly();
+
+                AudioEngine.init();
+                
+                if (recordingMode && isCountInEnabled) {
+                    const ctx = AudioEngine.ctx;
+                    const beatDuration = 60 / tempo;
+                    const beatsCount = timeSignature[0];
+                    const startTime = ctx.currentTime + 0.1;
+                    
+                    setIsPlaying(true); 
+                    setCountInValue(beatsCount); 
+
+                    let currentCount = 0;
+                    
+                    const runCountIn = () => {
+                        if (currentCount >= beatsCount) {
+                            setCountInValue(null);
+                            const realStartTime = startTime + (beatsCount * beatDuration);
+                            startPlaybackLoop(recordingMode, realStartTime);
+                            return;
+                        }
+
+                        const time = startTime + (currentCount * beatDuration);
+                        const isAccent = (currentCount === 0);
+                        AudioEngine.playClick(time, isAccent);
+                        
+                        // Visual
+                        const delay = (time - AudioEngine.ctx.currentTime) * 1000;
+                        setTimeout(() => {
+                            setVisualBeat(isAccent ? 2 : 1);
+                            setTimeout(() => setVisualBeat(0), 100);
+                        }, delay);
+                        
+                        setCountInValue(beatsCount - currentCount);
+
+                        currentCount++;
+                        playbackRef.current = setTimeout(runCountIn, beatDuration * 1000);
+                    };
+                    
+                    runCountIn();
+
+                } else {
+                    setIsPlaying(true);
+                    startPlaybackLoop(recordingMode, AudioEngine.ctx.currentTime + 0.1);
+                }
+            };
+
+            const startPlaybackLoop = (recordingMode, startTime) => {
+                if (recordingMode) setIsRecording(true);
+
+                const rootFreq = AudioEngine.getFrequency('d', 261.63); 
+                const allBeats = scoreRef.current.flatMap(measure => measure.beats); 
+                const beatDuration = 60 / tempo;
+                const beatsPerMeasure = timeSignature[0];
+
+                let beatIndex = (startBeat >= allBeats.length) ? 0 : startBeat;
+                const initialBeatIndex = beatIndex;
+
+                const scheduleNextBeat = () => {
+                    const currentTotalBeats = scoreRef.current.flatMap(m=>m.beats).length;
+                    
+                    if (beatIndex >= currentTotalBeats) {
+                        stopPlayback();
+                        setStartBeat(0);
+                        return;
+                    }
+
+                    setCurrentBeatIndex(beatIndex);
+
+                    if (recordingMode) handleAutoPunctuation(beatIndex);
+
+                    const currentScore = scoreRef.current;
+                    const flatBeats = currentScore.flatMap(m => m.beats);
+                    const beatData = flatBeats[beatIndex];
+                    
+                    const time = startTime + ((beatIndex - initialBeatIndex) * beatDuration);
+
+                    const isAccent = beatIndex % beatsPerMeasure === 0;
+
+                    // Metronome & Visual
+                    if (isMetronomeOn || recordingMode) {
+                        AudioEngine.playClick(time, isAccent);
+                    }
+                    
+                    // Visual beat logic (Always visual feedback during play)
+                    const delay = (time - AudioEngine.ctx.currentTime) * 1000;
+                    setTimeout(() => {
+                        if (isPlaying) {
+                            setVisualBeat(isAccent ? 2 : 1);
+                            setTimeout(() => setVisualBeat(0), 100);
+                        }
+                    }, delay);
+
+                    const config = voiceConfigRef.current;
+                    const isAnySolo = Object.values(config).some(v => v.solo);
+
+                    ['s', 'a', 't', 'b'].forEach(voice => {
+                        const shouldPlay = isAnySolo ? config[voice].solo : !config[voice].mute;
+                        if (!shouldPlay) return;
+
+                        const noteText = beatData[voice];
+                        if (!noteText) return;
+
+                        if (noteText.includes('.')) {
+                            const subNotes = noteText.split('.');
+                            const subDuration = beatDuration / subNotes.length;
+                            subNotes.forEach((subNote, i) => {
+                                const freq = AudioEngine.getFrequency(subNote, 261.63); 
+                                if (freq) AudioEngine.playNote(freq, subDuration * 0.9, time + (i * subDuration));
+                            });
+                        } else {
+                            const freq = AudioEngine.getFrequency(noteText, 261.63);
+                            if (freq) AudioEngine.playNote(freq, beatDuration * 0.9, time);
+                        }
+                    });
+
+                    beatIndex++;
+                    playbackRef.current = setTimeout(scheduleNextBeat, beatDuration * 1000);
+                };
+
+                scheduleNextBeat();
+            };
+
+            const addMeasure = () => {
+                const beatsPerMeasure = timeSignature[0];
+                const newMeasure = { id: Date.now(), annotation: "", beats: Array(beatsPerMeasure).fill(null).map(() => ({ s: "", a: "", t: "", b: "", lyrics: ["","","",""] })) };
+                setScore([...score, newMeasure]);
+            };
+            const removeMeasure = (id) => setScore(score.filter(m => m.id !== id));
+            
+            const updateNote = (measureIndex, beatIndex, field, value, lyricIndex = null) => {
+                const newScore = JSON.parse(JSON.stringify(score));
+                if (field === 'lyrics' && lyricIndex !== null) {
+                    if (!Array.isArray(newScore[measureIndex].beats[beatIndex].lyrics)) {
+                        newScore[measureIndex].beats[beatIndex].lyrics = ["", "", "", ""];
+                    }
+                    newScore[measureIndex].beats[beatIndex].lyrics[lyricIndex] = value;
+                } else {
+                    newScore[measureIndex].beats[beatIndex][field] = value;
+                }
+                setScore(newScore);
+            };
+
+            const updateMeasureAnnotation = (measureIndex, value) => {
+                const newScore = JSON.parse(JSON.stringify(score));
+                newScore[measureIndex].annotation = value;
+                setScore(newScore);
+            };
+
+            const toggleVoiceState = (voice, type) => setVoiceConfig(prev => ({...prev, [voice]: {...prev[voice], [type]: !prev[voice][type]}}));
+            const clearScore = () => { if(window.confirm("Tout effacer ?")) { setScore([]); stopPlayback(); setStartBeat(0); } };
+            
+            const exportToWav = async () => { 
+                setIsExportingWav(true);
+                try {
+                    const blob = await AudioEngine.renderToWav(score, tempo, keySignature);
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = `${title.replace(/\s+/g, '_')}.wav`;
+                    a.click();
+                } catch (e) {
+                    console.error(e);
+                    alert("Erreur lors de l'export audio.");
+                } finally {
+                    setIsExportingWav(false);
+                }
+            }; 
+            
+            const exportToPDF = () => { 
+                const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+                doc.setFont("times", "bold"); doc.setFontSize(18);
+                doc.text(title.toUpperCase(), 105, 20, { align: 'center' });
+                doc.setFontSize(12); doc.setFont("times", "normal");
+                doc.text(`Dô dia ${keySignature}`, 20, 30);
+                doc.text(`${timeSignature[0]}/4`, 20, 36);
+                doc.text(composer || "Auteur Inconnu", 190, 30, { align: 'right' });
+
+                const startY = 50; const marginX = 15; const pageWidth = 210;
+                const contentWidth = pageWidth - (marginX * 2);
+                const measuresPerLine = 4;
+                const measureWidth = contentWidth / measuresPerLine;
+                
+                let currentX = marginX; let currentY = startY;
+
+                doc.setFont("courier", "normal"); doc.setFontSize(11);
+
+                score.forEach((measure, mIndex) => {
+                    if (mIndex > 0 && mIndex % measuresPerLine === 0) {
+                        currentX = marginX;
+                        currentY += 65; 
+                        if (currentY > 260) { doc.addPage(); currentY = 20; }
+                    }
+
+                    const beatsCount = measure.beats.length;
+                    const beatWidth = measureWidth / beatsCount;
+
+                    doc.setDrawColor(0); doc.setLineWidth(0.2);
+                    doc.line(currentX, currentY, currentX, currentY + 25);
+                    if ((mIndex + 1) % measuresPerLine === 0 || mIndex === score.length - 1) {
+                         doc.line(currentX + measureWidth, currentY, currentX + measureWidth, currentY + 25);
+                         if (mIndex === score.length - 1) {
+                             doc.setLineWidth(0.6); doc.line(currentX + measureWidth - 1, currentY, currentX + measureWidth - 1, currentY + 25);
+                         }
+                    }
+
+                    doc.setFontSize(8); doc.text(`${mIndex + 1}`, currentX, currentY - 2); doc.setFontSize(11);
+                    
+                    if (measure.annotation) {
+                        doc.setFont("helvetica", "bolditalic");
+                        doc.setFontSize(9);
+                        doc.text(measure.annotation, currentX + (measureWidth / 2), currentY - 4, { align: 'center' });
+                        doc.setFont("courier", "normal");
+                        doc.setFontSize(11);
+                    }
+
+                    measure.beats.forEach((beat, bIndex) => {
+                        const beatX = currentX + (bIndex * beatWidth) + (beatWidth / 2);
+                        
+                        if (bIndex > 0) {
+                            const sepX = currentX + (bIndex * beatWidth);
+                            const sepChar = (timeSignature[0] === 4 && bIndex === 2) || (timeSignature[0] === 6 && bIndex === 3) ? ';' : ':';
+                            doc.text(sepChar, sepX - 1, currentY + 8);
+                        }
+
+                        doc.setFont("courier", "normal");
+                        doc.text(beat.s || "-", beatX, currentY + 5, { align: 'center' });
+                        doc.text(beat.a || "-", beatX, currentY + 10, { align: 'center' });
+                        doc.text(beat.t || "-", beatX, currentY + 15, { align: 'center' });
+                        doc.text(beat.b || "-", beatX, currentY + 20, { align: 'center' });
+
+                        doc.setFont("helvetica", "italic"); doc.setFontSize(9);
+                        const lyricsArr = Array.isArray(beat.lyrics) ? beat.lyrics : [beat.lyrics || ""];
+                        lyricsArr.forEach((line, i) => {
+                            if(i < 4) doc.text(line, beatX, currentY + 28 + (i * 4), { align: 'center' });
+                        });
+                        doc.setFont("courier", "normal"); doc.setFontSize(11);
+                    });
+                    currentX += measureWidth;
+                });
+                doc.save(`${title.replace(/\s+/g, '_')}_score.pdf`);
+            };
+
+            const exportData = () => { 
+                const data = { title, composer, keySignature, tempo, score };
+                const blob = new Blob([JSON.stringify(data)], {type:'application/json'});
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url; a.download = `${title.replace(/\s+/g, '_')}.json`; a.click();
+            };
+
+            const triggerImport = () => { fileInputRef.current.click(); };
+            
+            const handleImport = (e) => {
+                const file = e.target.files[0];
+                if (!file) return;
+                const reader = new FileReader();
+                reader.onload = (event) => {
+                    try {
+                        const data = JSON.parse(event.target.result);
+                        if (data.score) {
+                            const migratedScore = data.score.map(m => ({
+                                ...m,
+                                annotation: m.annotation || "",
+                                beats: m.beats.map(b => ({
+                                    ...b,
+                                    lyrics: Array.isArray(b.lyrics) ? b.lyrics : [b.lyrics || "", "", "", ""]
+                                }))
+                            }));
+                            
+                            setScore(migratedScore);
+                            if(data.title) setTitle(data.title);
+                            if(data.composer) setComposer(data.composer);
+                            if(data.keySignature) setKeySignature(data.keySignature);
+                            if(data.tempo) setTempo(data.tempo);
+                            alert("Projet chargé avec succès !");
+                        } else {
+                            alert("Format de fichier invalide.");
+                        }
+                    } catch (err) {
+                        alert("Erreur lors de la lecture du fichier.");
+                        console.error(err);
+                    }
+                    e.target.value = ''; 
+                };
+                reader.readAsText(file);
+            };
+
+            return (
+                <div className="flex flex-col h-screen text-stone-900 font-sans">
+                    {/* OVERLAY PRECOMPTE */}
+                    {countInValue !== null && (
+                        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
+                            <div className="text-9xl font-bold text-white animate-count">
+                                {countInValue}
+                            </div>
+                        </div>
+                    )}
+
+                    {/* Header */}
+                    <header className="bg-white border-b border-stone-300 p-2 md:p-4 shadow-sm flex flex-col md:flex-row justify-between items-center z-20 gap-2 md:gap-0">
+                        <div className="flex items-center gap-3 w-full md:w-auto justify-between md:justify-start">
+                            <div className="flex items-center gap-3">
+                                <div className="bg-indigo-600 text-white p-2 rounded-lg"><Music size={20} /></div>
+                                <h1 className="text-lg md:text-xl font-bold text-indigo-900">SolfaGasy</h1>
+                            </div>
+                            
+                            {/* Mobile only Lock/Help */}
+                            <div className="flex gap-2 md:hidden">
+                                <button onClick={() => setShowHelp(true)} className="p-2 hover:bg-stone-100 rounded-full text-stone-600"><Info size={18} /></button>
+                                <button onClick={onLogout} className="p-2 hover:bg-stone-100 rounded-full text-stone-400 hover:text-red-500"><Lock size={18} /></button>
+                            </div>
+                        </div>
+
+                        <div className="flex gap-2 md:gap-4 flex-1 justify-center w-full md:max-w-lg mx-0 md:mx-4">
+                            <input type="text" value={title} onChange={(e) => setTitle(e.target.value)} className="flex-1 border-b border-stone-300 bg-transparent text-center font-bold focus:outline-none text-sm md:text-base" placeholder="Titre" />
+                        </div>
+
+                        <div className="hidden md:flex gap-2">
+                             <button onClick={() => setShowHelp(true)} className="p-2 hover:bg-stone-100 rounded-full text-stone-600"><Info size={20} /></button>
+                             <button onClick={onLogout} className="p-2 hover:bg-stone-100 rounded-full text-stone-400 hover:text-red-500"><Lock size={20} /></button>
+                        </div>
+                    </header>
+
+                    {/* Toolbar */}
+                    <div className="bg-white border-b border-stone-200 p-2 flex flex-wrap items-center justify-between md:justify-center gap-2 md:gap-4 sticky top-0 z-10 shadow-sm">
+                        <div className="flex items-center gap-1 md:gap-2 bg-stone-100 p-1 rounded-lg">
+                            <button onClick={stopPlayback} className="p-1.5 md:p-2 hover:bg-white rounded"><SkipBack size={16} /></button>
+                            
+                            {/* Toggle Précompte */}
+                            <button 
+                                onClick={() => setIsCountInEnabled(!isCountInEnabled)}
+                                className={`flex items-center gap-1 px-2 py-1.5 rounded text-[10px] md:text-xs font-bold border ${isCountInEnabled ? 'bg-amber-100 text-amber-700 border-amber-300' : 'bg-white text-stone-400 border-stone-200'}`}
+                                title="Activer/Désactiver le précompte (1 mesure)"
+                            >
+                                <ListOrdered size={12}/> <span className="hidden sm:inline">Pré.</span>
+                            </button>
+
+                            <button 
+                                onClick={() => playScore(true)} 
+                                className={`flex items-center gap-1 md:gap-2 px-2 md:px-3 py-1.5 rounded font-bold transition-all ${isRecording ? 'bg-red-600 text-white animate-pulse' : 'bg-stone-200 text-stone-600 hover:bg-red-100 hover:text-red-600'}`}
+                                title="Enregistrer"
+                                disabled={!score.length}
+                            >
+                                {isRecording ? <StopCircle size={16}/> : <Mic size={16}/>}
+                                <span className="text-[10px] md:text-xs">{isRecording ? 'REC' : 'REC'}</span>
+                            </button>
+                            <button onClick={() => playScore(false)} className={`p-1.5 md:p-2 rounded w-8 md:w-12 flex justify-center text-white ${isPlaying && !isRecording ? 'bg-indigo-600' : 'bg-green-600'}`}>
+                                {isPlaying ? <Pause size={16} /> : <Play size={16} />}
+                            </button>
+                        </div>
+                        
+                        <div className="flex items-center gap-1 md:gap-2 text-[10px] md:text-sm bg-stone-50 px-2 py-1 rounded border border-stone-200">
+                             <span className="font-bold text-stone-500 hidden sm:inline">Voix:</span>
+                             <select value={selectedVoiceForRecord} onChange={(e)=>setSelectedVoiceForRecord(e.target.value)} className="bg-white border rounded px-1 font-bold uppercase text-indigo-600">
+                                <option value="s">S</option><option value="a">A</option><option value="t">T</option><option value="b">B</option>
+                             </select>
+                        </div>
+
+                        <div className="flex gap-2">
+                            <button onClick={() => setShowMixer(!showMixer)} className={`p-1.5 md:p-2 rounded border ${showMixer ? 'bg-stone-200' : 'bg-white'}`}><Settings2 size={16} /></button>
+                            <button onClick={() => setShowPiano(!showPiano)} className={`px-2 py-1 text-[10px] md:text-xs rounded border ${showPiano ? 'bg-stone-800 text-white' : 'bg-white'}`}>🎹</button>
+                        </div>
+                        
+                        {/* Import / Export - Compact on mobile */}
+                        <div className="flex gap-1 border-l pl-2 ml-0 md:ml-2">
+                            <input type="file" ref={fileInputRef} onChange={handleImport} accept=".json" className="hidden" />
+                            <button onClick={triggerImport} className="p-1.5 md:p-2 rounded hover:bg-blue-50 text-blue-600"><Upload size={16}/></button>
+                            <button onClick={exportData} className="p-1.5 md:p-2 rounded hover:bg-blue-50 text-blue-600"><Download size={16}/></button>
+                            <button onClick={exportToWav} disabled={isExportingWav} className="p-1.5 md:p-2 rounded hover:bg-purple-50 text-purple-600 disabled:opacity-50"><FileAudio size={16}/></button>
+                            <button onClick={exportToPDF} className="p-1.5 md:p-2 rounded hover:bg-orange-50 text-orange-600"><FileText size={16}/></button>
+                        </div>
+
+                        {/* Paramètres Rapides + METRONOME - New Line on mobile */}
+                        <div className="flex w-full md:w-auto justify-center gap-2 text-xs md:text-sm items-center bg-white border rounded p-1">
+                            <select value={keySignature} onChange={(e) => setKeySignature(e.target.value)} className="bg-white border rounded px-1">
+                                {['C', 'D', 'E', 'F', 'G', 'A', 'B', 'Bb'].map(k => <option key={k} value={k}>{k}</option>)}
+                            </select>
+                            
+                            <div className="flex items-center gap-1 border-l pl-2">
+                                <div className={`w-2 h-2 md:w-3 md:h-3 rounded-full transition-colors duration-100 ${visualBeat === 2 ? 'bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.8)]' : visualBeat === 1 ? 'bg-green-500' : 'bg-stone-300'}`}></div>
+                                
+                                <button 
+                                    onClick={toggleMetronomeOnly}
+                                    className={`p-1 rounded ${isMetronomePlaying ? 'text-indigo-600 bg-indigo-50' : 'text-stone-400 hover:text-stone-600'}`}
+                                >
+                                    {isMetronomePlaying ? <Pause size={12}/> : <Play size={12}/>}
+                                </button>
+
+                                <input type="range" min="40" max="160" value={tempo} onChange={(e) => setTempo(parseInt(e.target.value))} className="w-12 md:w-16 h-1 bg-stone-200 rounded-lg appearance-none cursor-pointer" />
+                                <span className="w-6 text-[10px] md:text-xs font-mono">{tempo}</span>
+
+                                <button onClick={() => setIsMetronomeOn(!isMetronomeOn)} className={`p-1 rounded ${isMetronomeOn ? 'text-indigo-600 bg-indigo-50' : 'text-stone-400 hover:text-stone-600'}`}>
+                                    <Timer size={12}/>
+                                </button>
+                            </div>
+                        </div>
+
+                        {/* Mixer Popover */}
+                        {showMixer && (
+                            <div className="absolute top-full right-0 mt-2 bg-white p-4 rounded-lg shadow-xl border z-50 w-64">
+                                <div className="text-xs font-bold text-center mb-2 text-stone-400 uppercase">Volume & Solo</div>
+                                {['s', 'a', 't', 'b'].map(v => (
+                                    <div key={v} className="flex justify-between items-center mb-2">
+                                        <span className="uppercase font-bold w-4">{v}</span>
+                                        <div className="flex gap-1">
+                                            <button onClick={()=>toggleVoiceState(v,'mute')} className={`p-1 rounded ${voiceConfig[v].mute?'bg-red-100 text-red-600':'bg-gray-100'}`}><VolumeX size={12}/></button>
+                                            <button onClick={()=>toggleVoiceState(v,'solo')} className={`p-1 rounded ${voiceConfig[v].solo?'bg-yellow-100 text-yellow-600':'bg-gray-100'}`}><Headphones size={12}/></button>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+
+                    {/* Partition */}
+                    <div ref={scrollContainerRef} className="flex-1 overflow-auto p-2 md:p-4 bg-stone-100 hide-scrollbar relative mb-[140px]">
+                        <div className="bg-white shadow-lg min-h-[400px] max-w-5xl mx-auto p-4 md:p-8 rounded-sm paper-texture">
+                            <div className="text-center mb-8">
+                                <h2 className="text-xl md:text-2xl font-serif font-bold uppercase">{title}</h2>
+                                <p className="text-xs md:text-sm italic text-stone-600">{composer}</p>
+                                <div className="text-left text-xs md:text-sm font-bold border border-black inline-block p-1 mt-2">Dô dia {keySignature}</div>
+                            </div>
+                            
+                            {/* Grid Mesures */}
+                            <div className="flex flex-wrap gap-y-8 md:gap-y-12 content-start justify-center md:justify-start">
+                                {score.map((measure, mIndex) => {
+                                    let globalBeatStart = 0;
+                                    for(let i=0; i<mIndex; i++) globalBeatStart += score[i].beats.length;
+                                    return (
+                                        <div key={measure.id} className="relative flex border-r-2 border-stone-800 mt-4">
+                                            <span className="absolute -top-6 left-0 text-[10px] md:text-xs text-stone-400">{mIndex + 1}</span>
+                                            <button onClick={() => removeMeasure(measure.id)} className="absolute -top-6 right-0 text-red-200 hover:text-red-500"><Trash2 size={10} /></button>
+                                            
+                                            <input 
+                                                type="text" 
+                                                value={measure.annotation || ""} 
+                                                onChange={(e) => updateMeasureAnnotation(mIndex, e.target.value)}
+                                                onFocus={() => handleFocus(-1, null)}
+                                                className="absolute -top-8 left-1/2 -translate-x-1/2 w-full text-center text-[10px] md:text-xs font-bold italic text-stone-600 bg-transparent border-none focus:ring-0 outline-none placeholder:text-stone-200 hover:bg-stone-50/50"
+                                                placeholder="Nuance..."
+                                            />
+
+                                            {measure.beats.map((beat, bIndex) => {
+                                                const isCurrent = currentBeatIndex === (globalBeatStart + bIndex);
+                                                const lyricsArr = Array.isArray(beat.lyrics) ? beat.lyrics : [beat.lyrics || "","","",""];
+                                                
+                                                return (
+                                                    <div key={bIndex} className={`flex flex-col w-12 md:w-20 relative border-l ${bIndex===0?'border-l-transparent':'border-stone-300 border-dashed'} ${isCurrent ? 'bg-indigo-50' : ''}`}>
+                                                        {['s', 'a', 't', 'b'].map((voice, vIdx) => (
+                                                            <input 
+                                                                key={voice} 
+                                                                type="text" 
+                                                                value={beat[voice]}
+                                                                onChange={(e) => updateNote(mIndex, bIndex, voice, e.target.value)}
+                                                                onFocus={() => handleFocus(globalBeatStart + bIndex, voice)}
+                                                                className={`w-full text-center font-serif bg-transparent border-none p-0.5 md:p-1 outline-none text-xs md:text-base ${vIdx===3?'mb-1 md:mb-2':''} ${isCurrent ? 'text-indigo-600 font-bold' : ''}`}
+                                                                placeholder="-"
+                                                            />
+                                                        ))}
+                                                        
+                                                        <div className="border-t border-stone-100 pt-1 flex flex-col gap-0.5">
+                                                            {[0,1,2,3].map(lineIdx => (
+                                                                <input 
+                                                                    key={lineIdx}
+                                                                    type="text" 
+                                                                    value={lyricsArr[lineIdx]} 
+                                                                    onChange={(e)=>updateNote(mIndex, bIndex, 'lyrics', e.target.value, lineIdx)} 
+                                                                    className="text-center text-[8px] md:text-[10px] leading-tight italic bg-transparent outline-none placeholder:text-stone-200" 
+                                                                    placeholder={`v${lineIdx+1}`} 
+                                                                />
+                                                            ))}
+                                                        </div>
+                                                    </div>
+                                                );
+                                            })}
+                                        </div>
+                                    );
+                                })}
+                                <div className="flex items-center justify-center w-12 md:w-16 opacity-50 hover:opacity-100 mt-4">
+                                    <button onClick={addMeasure} className="bg-stone-200 rounded-full p-1.5 md:p-2"><Plus size={20}/></button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* Footer: Piano */}
+                    {showPiano && (
+                        <VirtualPiano 
+                            tonality={keySignature} 
+                            onPlayNote={handlePianoPlay} 
+                            onStopNote={handlePianoStop}
+                            activeNotes={activePianoNotes}
+                        />
+                    )}
+
+                    {/* Modal Info Complète */}
+                    {showHelp && (
+                        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+                            <div className="bg-white rounded-lg shadow-xl max-w-lg w-full p-6 max-h-[80vh] overflow-y-auto">
+                                <h3 className="text-xl font-bold mb-4 flex items-center gap-2"><Info size={20} /> Guide Solfa & Ponctuation</h3>
+                                <div className="space-y-4 text-sm text-stone-700">
+                                    
+                                    <div className="bg-stone-50 p-3 rounded border border-stone-200">
+                                        <h4 className="font-bold text-indigo-700 mb-2 border-b border-indigo-100 pb-1">Notes & Altérations</h4>
+                                        <ul className="list-disc pl-4 space-y-1">
+                                            <li><b>Notes de base :</b> d (do), r (re), m (mi), f (fa), s (sol), l (la), t (si)</li>
+                                            <li><b>Dièses (Accents aigus) :</b> di, ri, fi, si, li</li>
+                                            <li><b>Bémols (Accents graves) :</b> ta (si b), la (la b), ma (mi b), ra (re b)</li>
+                                            <li><b>Octaves :</b> 
+                                                <ul className="list-circle pl-4 mt-1 text-xs text-stone-500">
+                                                    <li>Aigu : <b>d'</b> ou <b>s'</b> (apostrophe)</li>
+                                                    <li>Grave : <b>s,</b> ou <b>m,</b> (virgule basse)</li>
+                                                </ul>
+                                            </li>
+                                        </ul>
+                                    </div>
+
+                                    <div className="bg-stone-50 p-3 rounded border border-stone-200">
+                                        <h4 className="font-bold text-indigo-700 mb-2 border-b border-indigo-100 pb-1">Ponctuation & Rythme</h4>
+                                        <ul className="list-disc pl-4 space-y-1">
+                                            <li><b>|</b> : Barre de mesure (automatique).</li>
+                                            <li><b>:</b> : Sépare les temps forts/faibles (visuel).</li>
+                                            <li><b>. (Point)</b> : Divise un temps en parties égales.
+                                                <br/><span className="text-xs text-stone-500">Ex: <b>d.r</b> = 2 croches | <b>d.r.m</b> = Triolet</span>
+                                            </li>
+                                            <li><b>, (Virgule)</b> : Quart de temps (Notation classique). 
+                                                <br/><span className="text-xs text-stone-500">Note: Dans cette app, utilisez le point <b>.</b> pour tout diviser (ex: <b>d.r.m.f</b> pour 4 doubles-croches).</span>
+                                            </li>
+                                            <li><b>- (Tiret)</b> : Prolongation de la note précédente.</li>
+                                            <li><b>(Vide)</b> : Silence / Soupir.</li>
+                                        </ul>
+                                    </div>
+
+                                    <div className="text-xs text-stone-400 italic text-center">
+                                        Astuce : Utilisez le piano virtuel pour vérifier vos notes.
+                                    </div>
+                                </div>
+                                <button onClick={() => setShowHelp(false)} className="mt-6 w-full bg-stone-800 text-white py-2 rounded hover:bg-stone-900 transition-colors">Compris</button>
+                            </div>
+                        </div>
+                    )}
+                </div>
+            );
+        }
+
+        const AppContainer = () => {
+            const [deviceId, setDeviceId] = useState(null);
+            const [isActivated, setIsActivated] = useState(false);
+            useEffect(() => {
+                let dId = localStorage.getItem('solfagasy_id');
+                if (!dId) { dId = Math.random().toString(36).slice(2, 6).toUpperCase() + "-" + Math.random().toString(36).slice(2, 6).toUpperCase(); localStorage.setItem('solfagasy_id', dId); }
+                setDeviceId(dId);
+                const savedCode = localStorage.getItem('solfagasy_code');
+                if (savedCode && verifyCode(dId, savedCode)) setIsActivated(true);
+            }, []);
+            const verifyCode = (id, input) => {
+                if (!id) return false;
+                if (input === 'FITANTANA-GASY') return true;
+                try {
+                    const [p1, p2] = id.split('-');
+                    const expected = `0M${p2.split('').reverse().join('')}A9-0D${p1.split('').reverse().join('')}A6`;
+                    return input.replace(/[\s-]/g,'') === expected.replace(/-/g,'');
+                } catch(e) { return false; }
+            };
+            const handleLogin = (code) => { if (verifyCode(deviceId, code)) { localStorage.setItem('solfagasy_code', code); setIsActivated(true); } else alert("Code incorrect"); };
+            const handleLogout = () => { if(window.confirm("Verrouiller ?")) { localStorage.removeItem('solfagasy_code'); setIsActivated(false); } };
+            
+            return !isActivated ? <LoginScreen deviceId={deviceId} onLogin={handleLogin} /> : <SolfaApp onLogout={handleLogout} />;
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<AppContainer />);
+    </script>
+</body>
+</html>
